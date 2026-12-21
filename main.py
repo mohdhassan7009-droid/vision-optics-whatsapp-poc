@@ -26,6 +26,7 @@ VERIFY_TOKEN = os.getenv("VERIFY_TOKEN", "")
 APP_ID = os.getenv("APP_ID") or None
 APP_SECRET = os.getenv("APP_SECRET") or None
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 FALLBACK_REPLY = (
     "Thank you for messaging Vision Optics! We're experiencing a brief technical "
@@ -34,7 +35,14 @@ FALLBACK_REPLY = (
 
 app = FastAPI(title="Vision Optics WhatsApp AI Agent", version="0.1.0")
 
-gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+gemini_client = (
+    genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(api_version="v1beta"),
+    )
+    if GEMINI_API_KEY
+    else None
+)
 if not gemini_client:
     logger.warning("GEMINI_API_KEY is not set; incoming messages will receive the fallback reply.")
 
@@ -56,13 +64,10 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
-def generate_ai_reply(user_message: str) -> str:
-    """Generate a concise, grounded WhatsApp reply using Gemini 2.5 Flash."""
-    if not gemini_client:
-        raise RuntimeError("GEMINI_API_KEY is not configured.")
-
+def _call_gemini(model_name: str, user_message: str) -> str:
+    """Call Gemini generate_content for a specific model name."""
     response = gemini_client.models.generate_content(
-        model="gemini-2.5-flash",
+        model=model_name,
         contents=user_message,
         config=types.GenerateContentConfig(
             system_instruction=SHOP_CONTEXT,
@@ -72,6 +77,29 @@ def generate_ai_reply(user_message: str) -> str:
     if not reply_text:
         raise RuntimeError("Gemini returned an empty response.")
     return reply_text
+
+
+def generate_ai_reply(user_message: str) -> str:
+    """Generate a concise, grounded WhatsApp reply using Gemini."""
+    if not gemini_client:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
+
+    try:
+        return _call_gemini(GEMINI_MODEL, user_message)
+    except Exception as exc:
+        if "404" not in str(exc):
+            raise
+        logger.warning("Model %s returned 404; discovering available Flash models.", GEMINI_MODEL)
+        flash_models = [
+            m.name.removeprefix("models/")
+            for m in gemini_client.models.list()
+            if "flash" in (m.name or "").lower()
+            and "generateContent" in (getattr(m, "supported_actions", None) or [])
+        ]
+        if not flash_models:
+            raise
+        logger.info("Retrying with available Flash model: %s", flash_models[0])
+        return _call_gemini(flash_models[0], user_message)
 
 
 @wa.on_message(filters.text)
