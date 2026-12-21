@@ -3,6 +3,7 @@
 import logging
 import os
 
+import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from google import genai
@@ -103,6 +104,32 @@ def generate_ai_reply(user_message: str) -> str:
         return _call_gemini(flash_models[0], user_message)
 
 
+def send_whatsapp_reply(msg: Message, recipient: str, reply_text: str) -> None:
+    """Reply via pywa, falling back to a direct Cloud API text POST if pywa fails."""
+    try:
+        msg.reply_text(reply_text)
+        return
+    except Exception:
+        logger.warning("pywa msg.reply_text failed for %s; trying direct Cloud API send.", recipient, exc_info=True)
+
+    url = f"https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": recipient,
+        "type": "text",
+        "text": {"body": reply_text},
+    }
+    response = httpx.post(
+        url,
+        headers={"Authorization": f"Bearer {WHATSAPP_TOKEN}"},
+        json=payload,
+        timeout=15.0,
+    )
+    if response.is_error:
+        logger.error("Direct Cloud API send failed (%s): %s", response.status_code, response.text)
+        response.raise_for_status()
+
+
 @wa.on_message(filters.text)
 def handle_incoming_text(_: WhatsApp, msg: Message) -> None:
     """Handle incoming WhatsApp text messages and reply via Gemini."""
@@ -120,6 +147,6 @@ def handle_incoming_text(_: WhatsApp, msg: Message) -> None:
         reply_text = FALLBACK_REPLY
 
     try:
-        msg.reply_text(reply_text)
+        send_whatsapp_reply(msg, sender, reply_text)
     except Exception:
         logger.exception("Failed to send WhatsApp reply to %s", sender)
