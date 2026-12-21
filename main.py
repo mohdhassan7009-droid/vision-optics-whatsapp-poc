@@ -26,7 +26,7 @@ VERIFY_TOKEN = os.getenv("VERIFY_TOKEN", "")
 APP_ID = os.getenv("APP_ID") or None
 APP_SECRET = os.getenv("APP_SECRET") or None
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 FALLBACK_REPLY = (
     "Thank you for messaging Vision Optics! We're experiencing a brief technical "
@@ -94,6 +94,7 @@ def generate_ai_reply(user_message: str) -> str:
             m.name.removeprefix("models/")
             for m in gemini_client.models.list()
             if "flash" in (m.name or "").lower()
+            and not any(x in (m.name or "").lower() for x in ("-tts", "-audio", "-image", "-live"))
             and "generateContent" in (getattr(m, "supported_actions", None) or [])
         ]
         if not flash_models:
