@@ -104,14 +104,8 @@ def generate_ai_reply(user_message: str) -> str:
         return _call_gemini(flash_models[0], user_message)
 
 
-def send_whatsapp_reply(msg: Message, recipient: str, reply_text: str) -> None:
-    """Reply via pywa, falling back to a direct Cloud API text POST if pywa fails."""
-    try:
-        msg.reply_text(reply_text)
-        return
-    except Exception:
-        logger.warning("pywa msg.reply_text failed for %s; trying direct Cloud API send.", recipient, exc_info=True)
-
+def send_whatsapp_reply(recipient: str, reply_text: str) -> None:
+    """Send a WhatsApp text reply via the Meta Cloud API."""
     url = f"https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}/messages"
     payload = {
         "messaging_product": "whatsapp",
@@ -126,7 +120,7 @@ def send_whatsapp_reply(msg: Message, recipient: str, reply_text: str) -> None:
         timeout=15.0,
     )
     if response.is_error:
-        logger.error("Direct Cloud API send failed (%s): %s", response.status_code, response.text)
+        logger.error("WhatsApp Cloud API send failed (%s): %s", response.status_code, response.text)
         response.raise_for_status()
 
 
@@ -147,6 +141,6 @@ def handle_incoming_text(_: WhatsApp, msg: Message) -> None:
         reply_text = FALLBACK_REPLY
 
     try:
-        send_whatsapp_reply(msg, sender, reply_text)
+        send_whatsapp_reply(sender, reply_text)
     except Exception:
         logger.exception("Failed to send WhatsApp reply to %s", sender)
