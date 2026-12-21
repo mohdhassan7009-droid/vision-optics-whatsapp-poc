@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: vision-optics-whatsapp-poc
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PHONE_NUMBER_ID
+        value: "1515291884999757"
+      - key: WABA_ID
+        value: "1645398530721963"
+      - key: TEST_PHONE_NUMBER
+        value: "+15551991504"
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VERIFY_TOKEN
+        sync: false
+      - key: APP_ID
+        sync: false
+      - key: APP_SECRET
+        sync: false
